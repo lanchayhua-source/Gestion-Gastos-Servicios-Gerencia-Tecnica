@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Dashboard de gastos | Electrocentro</title>
+<title>Gestión de Gastos en servicios de la Gerencia Técnica | Electrocentro</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
 <style>
@@ -33,7 +33,7 @@ footer{text-align:center;color:#718090;font-size:12px;padding:24px}
 </head>
 <body>
 <header>
-  <h1>Dashboard de gastos en servicios</h1>
+  <h1>Gestión de Gastos en servicios de la Gerencia Técnica</h1>
   <p>Electrocentro · Distribución, Generación y Transmisión · 2022–2027</p>
 </header>
 <main>
@@ -48,7 +48,7 @@ footer{text-align:center;color:#718090;font-size:12px;padding:24px}
     <div class="panel"><h2>1. Tendencia por actividad</h2><div class="chart-wrap"><canvas id="trend"></canvas></div></div>
     <div class="panel"><h2>2. Gasto total anual</h2><div class="chart-wrap"><canvas id="totalChart"></canvas></div></div>
     <div class="panel"><h2>3. Variación interanual del gasto total</h2><div class="chart-wrap"><canvas id="variation"></canvas></div></div>
-    <div class="panel"><h2>4. Participación por actividad · último año</h2><div class="chart-wrap"><canvas id="share"></canvas></div></div>
+    <div class="panel"><h2>4. Participación por actividad · último año</h2><p style="text-align:center;font-size:12px;color:#536779;margin:0 0 8px">Millones de soles (S/ MM)</p><div class="chart-wrap"><canvas id="share"></canvas></div></div>
   </section>
 
   <section class="panel">
@@ -104,7 +104,7 @@ function makeChart(id,type,data,options){
  const labels={display:true,color:circular?'#fff':'#263746',font:{weight:'bold',size:11},anchor:circular?'center':'end',align:circular?'center':(ctx=>type==='bar' && ctx.dataset.data[ctx.dataIndex]<0?'bottom':'top'),offset:circular?0:4,formatter:(v,ctx)=>{
  if(v==null)return '';
  if(id==='variation')return v.toFixed(1)+'%';
- if(circular){const sum=ctx.dataset.data.reduce((a,b)=>a+b,0);return v.toFixed(2)+' MM\n'+(sum?100*v/sum:0).toFixed(1)+'%';}
+ if(circular){const sum=ctx.dataset.data.reduce((a,b)=>a+b,0);return 'S/ '+v.toFixed(2)+' MM\n'+(sum?100*v/sum:0).toFixed(1)+'%';}
  return v.toFixed(2);
  }};
  charts[id]=new Chart(document.getElementById(id),{type,data,plugins:typeof ChartDataLabels!=='undefined'?[ChartDataLabels]:[],options:{responsive:true,maintainAspectRatio:false,layout:{padding:{top:24,bottom:18,left:12,right:12}},...options,plugins:{legend:{position:'bottom'},datalabels:labels}}});
@@ -119,8 +119,8 @@ function refresh(){
   {label:"Distribución",data:rows.map(r=>r.D),borderColor:"#2878b9",backgroundColor:"#2878b9",tension:.25},
   {label:"Generación",data:rows.map(r=>r.G),borderColor:"#239b62",backgroundColor:"#239b62",tension:.25},
   {label:"Transmisión",data:rows.map(r=>r.T),borderColor:"#d58a24",backgroundColor:"#d58a24",tension:.25}
- ]});
- makeChart("totalChart","bar",{labels,datasets:[{label:"Gasto total (S/ MM)",data:totals,backgroundColor:"#2878b9"}]});
+ ]},{scales:{y:{title:{display:true,text:"Millones de soles (S/ MM)",font:{weight:"bold",size:12}}}}});
+ makeChart("totalChart","bar",{labels,datasets:[{label:"Gasto total (S/ MM)",data:totals,backgroundColor:"#2878b9"}]},{scales:{y:{title:{display:true,text:"Millones de soles (S/ MM)",font:{weight:"bold",size:12}}}}});
  const variation=totals.map((v,i)=>i===0?null:(totals[i-1]===0?null:(v/totals[i-1]-1)*100));
  makeChart("variation","bar",{labels:labels.slice(1),datasets:[{label:"Variación (%)",data:variation.slice(1),backgroundColor:variation.slice(1).map(v=>v>=0?"#239b62":"#d97724")}]},{scales:{y:{ticks:{callback:v=>v+"%"}}}});
  makeChart("share","doughnut",{labels:["Distribución","Generación","Transmisión"],datasets:[{data:[last.D,last.G,last.T],backgroundColor:["#2878b9","#239b62","#d58a24"]}]});
