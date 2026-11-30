@@ -29,7 +29,7 @@ button.secondary{background:#e8eef3;color:var(--navy)}button:hover{filter:bright
 footer{text-align:center;color:#718090;font-size:12px;padding:24px}
 @media(max-width:800px){.grid{grid-template-columns:repeat(2,1fr)}.panels{grid-template-columns:1fr}}
 @media(max-width:420px){.grid{grid-template-columns:1fr 1fr}.kpi strong{font-size:20px}}
-</style>
+select{padding:8px;border:1px solid #ccd7e0;border-radius:6px;background:white} .toolbar{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:18px} .toolbar label{font-size:13px} #analysisText{line-height:1.7} @media print{.toolbar,.actions,#editor{display:none} .panel{break-inside:avoid} body{background:white} header{color:#12304a;background:white} header p{color:#12304a}} </style>
 </head>
 <body>
 <header>
@@ -37,21 +37,25 @@ footer{text-align:center;color:#718090;font-size:12px;padding:24px}
   <p>Electrocentro · Distribución, Generación y Transmisión · 2022–2027</p>
 </header>
 <main>
+<section class="panel toolbar"><label>Periodo <select id="period" onchange="refresh()"></select></label><label>Actividad <select id="activity" onchange="refresh()"><option value="all">Todas</option><option value="D">Distribución</option><option value="G">Generación</option><option value="T">Transmisión</option></select></label><button onclick="exportCSV()">Exportar CSV (Excel)</button><button onclick="window.print()">Imprimir / PDF</button><button onclick="toggleFull()">Pantalla completa</button><small id="updated"></small></section>
   <section class="grid">
-    <div class="card kpi"><small>Gasto total · último año</small><strong id="kTotal">—</strong></div>
+    <div class="card kpi"><small>Gasto total · periodo seleccionado</small><strong id="kTotal">—</strong></div>
     <div class="card kpi"><small>Distribución</small><strong id="kD">—</strong></div>
     <div class="card kpi"><small>Generación</small><strong id="kG">—</strong></div>
     <div class="card kpi"><small>Transmisión</small><strong id="kT">—</strong></div>
   </section>
 
+<section class="grid"><div class="card kpi"><small>Variación respecto al periodo anterior</small><strong id="kVar">—</strong></div><div class="card kpi"><small>Mayor gasto</small><strong id="kMajor">—</strong></div><div class="card kpi"><small>Participación principal</small><strong id="kPct">—</strong></div><div class="card kpi"><small>Variación transmisión</small><strong id="kTrans">—</strong></div></section>
   <section class="panels">
     <div class="panel"><h2>1. Tendencia por actividad</h2><div class="chart-wrap"><canvas id="trend"></canvas></div></div>
     <div class="panel"><h2>2. Gasto total anual</h2><div class="chart-wrap"><canvas id="totalChart"></canvas></div></div>
-    <div class="panel"><h2>3. Variación interanual del gasto total</h2><div class="chart-wrap"><canvas id="variation"></canvas></div></div>
-    <div class="panel"><h2>4. Participación por actividad · último año</h2><p style="text-align:center;font-size:12px;color:#536779;margin:0 0 8px">Millones de soles (S/ MM)</p><div class="chart-wrap"><canvas id="share"></canvas></div></div>
+    <div class="panel"><h2>3. Variación del gasto entre periodos</h2><div class="chart-wrap"><canvas id="variation"></canvas></div></div>
+    <div class="panel"><h2>4. Participación por actividad · periodo seleccionado</h2><p style="text-align:center;font-size:12px;color:#536779;margin:0 0 8px">Millones de soles (S/ MM)</p><div class="chart-wrap"><canvas id="share"></canvas></div></div>
+<div class="panel"><h2>5. Composición histórica de gastos</h2><div class="chart-wrap"><canvas id="stack"></canvas></div></div><div class="panel"><h2>6. Comparativo de gastos · 2026 Dic vs. 2027</h2><div class="chart-wrap"><canvas id="compare"></canvas></div></div>
   </section>
-
-  <section class="panel">
+<section class="panel" style="margin-bottom:18px"><h2>Análisis automático</h2><div id="analysisText"></div></section>
+<section class="panel" style="margin-bottom:18px"><h2>Control presupuestal · S/ MM</h2><label>Presupuesto aprobado <input id="budget" type="number" min="0" step="any" placeholder="Ingresar importe" onchange="budgetUpdate(true)"></label><label>Gasto ejecutado <input id="executed" type="number" min="0" step="any" placeholder="Ingresar importe" onchange="budgetUpdate(true)"></label><p id="budgetResult">Pendiente de datos reales.</p></section>
+  <section class="panel" id="editor">
     <h2>Editar datos (importes en millones de soles)</h2>
     <div class="table-wrap">
       <table>
@@ -63,7 +67,7 @@ footer{text-align:center;color:#718090;font-size:12px;padding:24px}
       <button onclick="addYear()">Agregar año</button>
       <button class="secondary" onclick="restoreData()">Restaurar datos originales</button>
     </div>
-    <p class="note">Los gráficos e indicadores se actualizan al editar los campos. Los datos se mantienen en esta página mientras esté abierta; para conservar cambios, descarga o guarda una copia del archivo HTML después de editarlo, o incorpora almacenamiento/una base de datos si necesitas persistencia compartida.</p>
+    <p class="note">Los gráficos e indicadores se actualizan al editar los campos. Los cambios se guardan localmente en este navegador; no se sincronizan con otros usuarios ni con GitHub.</p>
   </section>
   <p class="note"><b>Nota metodológica:</b> los importes de 2026 se comparan como fueron proporcionados. Si corresponden a una ejecución parcial, la variación interanual no representa necesariamente una reducción anual definitiva.</p>
 </main>
@@ -79,11 +83,17 @@ const original = [
  {year:"2027",D:43.84830312,G:7.76006569,T:21.25053682}
 ];
 let rows = original.map(x=>({...x}));
+let saved={};try{saved=JSON.parse(localStorage.getItem('electrocentroV2')||'{}');if(Array.isArray(saved.rows))rows=saved.rows;}catch(e){}
+function persist(){saved={rows,budget:document.getElementById('budget').value,executed:document.getElementById('executed').value,date:new Date().toLocaleString('es-PE')};try{localStorage.setItem('electrocentroV2',JSON.stringify(saved));}catch(e){} document.getElementById('updated').textContent='Última edición: '+saved.date;}
+function syncPeriods(){const el=document.getElementById('period'),prev=el.value;el.replaceChildren(new Option('Todos los periodos','all'),...rows.map(r=>new Option(r.year,r.year)));el.value=Array.from(el.options).some(o=>o.value===prev)?prev:'all';}
+function budgetUpdate(save){const b=document.getElementById('budget').value,e=document.getElementById('executed').value;document.getElementById('budgetResult').textContent=b!==''&&e!==''&&+b>0&&+e>=0?'Saldo: '+fmt(+b-+e)+' | Ejecución: '+(100*e/b).toFixed(2)+'% | '+(+e>+b?'Sobreejecución':'Dentro del presupuesto'):'Pendiente de datos válidos.';if(save)persist();}
+function exportCSV(){const csv='Periodo;Distribución;Generación;Transmisión;Total\n'+rows.map(r=>[r.year,r.D,r.G,r.T,total(r)].join(';')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='gastos.csv';a.click();URL.revokeObjectURL(a.href);}
+function toggleFull(){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen();}
 let charts = {};
 const fmt = n => "S/ " + n.toLocaleString("es-PE",{minimumFractionDigits:2,maximumFractionDigits:2}) + " MM";
 const total = r => r.D+r.G+r.T;
 function drawTable(){
- const body=document.getElementById("dataRows"); body.innerHTML="";
+ syncPeriods(); const body=document.getElementById("dataRows"); body.innerHTML="";
  rows.forEach((r,i)=>{
   const tr=document.createElement("tr");
   tr.innerHTML=`<td><input class="year" aria-label="Año" value="${r.year}" onchange="edit(${i},'year',this.value)"></td>
@@ -94,10 +104,10 @@ function drawTable(){
   body.appendChild(tr);
  });
 }
-function edit(i,k,v){rows[i][k]=k==="year"?v:(Number(v)||0);refresh();}
-function addYear(){let y=Math.max(...rows.map(r=>Number(r.year)||0))+1;rows.push({year:String(y),D:0,G:0,T:0});drawTable();refresh();}
-function removeYear(i){rows.splice(i,1);drawTable();refresh();}
-function restoreData(){rows=original.map(x=>({...x}));drawTable();refresh();}
+function edit(i,k,v){rows[i][k]=k==="year"?v:(Number(v)||0);refresh();persist();}
+function addYear(){let y=Math.max(2021,...rows.map(r=>parseInt(r.year)||0))+1;rows.push({year:String(y),D:0,G:0,T:0});drawTable();refresh();persist();}
+function removeYear(i){rows.splice(i,1);drawTable();refresh();persist();}
+function restoreData(){rows=original.map(x=>({...x}));drawTable();refresh();persist();}
 function makeChart(id,type,data,options){
  if(charts[id])charts[id].destroy();
  const circular=type==='doughnut';
@@ -110,22 +120,28 @@ function makeChart(id,type,data,options){
  charts[id]=new Chart(document.getElementById(id),{type,data,plugins:typeof ChartDataLabels!=='undefined'?[ChartDataLabels]:[],options:{responsive:true,maintainAspectRatio:false,layout:{padding:{top:24,bottom:18,left:12,right:12}},...options,plugins:{legend:{position:'bottom'},datalabels:labels}}});
 }
 function refresh(){
- const labels=rows.map(r=>r.year), totals=rows.map(total), last=rows[rows.length-1]||{D:0,G:0,T:0};
+ const allRows=rows;const p=document.getElementById('period').value,a=document.getElementById('activity').value;const selected=allRows.filter(r=>p==='all'||r.year===p);const rowsView=selected.map(r=>({...r,D:a==='all'||a==='D'?r.D:0,G:a==='all'||a==='G'?r.G:0,T:a==='all'||a==='T'?r.T:0}));
+ const labels=rowsView.map(r=>r.year), totals=rowsView.map(total), last=rowsView.at(-1)||{D:0,G:0,T:0};
+ const idx=allRows.indexOf(selected.at(-1)),prev=allRows[idx-1],raw=selected.at(-1);const pct=(x,y)=>y?((x/y-1)*100).toFixed(2)+'%':'—';const names={D:'Distribución',G:'Generación',T:'Transmisión'},keys=['D','G','T'],major=keys.reduce((x,y)=>last[x]>=last[y]?x:y);const prior=prev?(a==='all'?total(prev):prev[a]):0;
+ document.getElementById('kVar').textContent=pct(total(last),prior);document.getElementById('kMajor').textContent=total(last)?names[major]:'—';document.getElementById('kPct').textContent=total(last)?(100*last[major]/total(last)).toFixed(2)+'%':'—';document.getElementById('kTrans').textContent=raw&&prev?pct(raw.T,prev.T):'—';document.getElementById('analysisText').textContent=raw?raw.year+': gasto seleccionado '+fmt(total(last))+'. Mayor participación: '+(total(last)?names[major]:'sin datos')+'. Variación respecto al registro anterior: '+pct(total(last),prior)+'. Los periodos parciales no equivalen a cierres anuales.':'Sin datos.';
  document.getElementById("kTotal").textContent=fmt(total(last));
  document.getElementById("kD").textContent=fmt(last.D);
  document.getElementById("kG").textContent=fmt(last.G);
  document.getElementById("kT").textContent=fmt(last.T);
  makeChart("trend","line",{labels,datasets:[
-  {label:"Distribución",data:rows.map(r=>r.D),borderColor:"#2878b9",backgroundColor:"#2878b9",tension:.25},
-  {label:"Generación",data:rows.map(r=>r.G),borderColor:"#239b62",backgroundColor:"#239b62",tension:.25},
-  {label:"Transmisión",data:rows.map(r=>r.T),borderColor:"#d58a24",backgroundColor:"#d58a24",tension:.25}
+  {label:"Distribución",data:rowsView.map(r=>r.D),borderColor:"#2878b9",backgroundColor:"#2878b9",tension:.25},
+  {label:"Generación",data:rowsView.map(r=>r.G),borderColor:"#239b62",backgroundColor:"#239b62",tension:.25},
+  {label:"Transmisión",data:rowsView.map(r=>r.T),borderColor:"#d58a24",backgroundColor:"#d58a24",tension:.25}
  ]},{scales:{y:{title:{display:true,text:"Millones de soles (S/ MM)",font:{weight:"bold",size:12}}}}});
  makeChart("totalChart","bar",{labels,datasets:[{label:"Gasto total (S/ MM)",data:totals,backgroundColor:"#2878b9"}]},{scales:{y:{title:{display:true,text:"Millones de soles (S/ MM)",font:{weight:"bold",size:12}}}}});
  const variation=totals.map((v,i)=>i===0?null:(totals[i-1]===0?null:(v/totals[i-1]-1)*100));
  makeChart("variation","bar",{labels:labels.slice(1),datasets:[{label:"Variación (%)",data:variation.slice(1),backgroundColor:variation.slice(1).map(v=>v>=0?"#239b62":"#d97724")}]},{scales:{y:{ticks:{callback:v=>v+"%"}}}});
  makeChart("share","doughnut",{labels:["Distribución","Generación","Transmisión"],datasets:[{data:[last.D,last.G,last.T],backgroundColor:["#2878b9","#239b62","#d58a24"]}]});
+ const colors=['#2878b9','#239b62','#d58a24'];const units={title:{display:true,text:'Millones de soles (S/ MM)'},grace:'12%'};
+ makeChart('stack','bar',{labels,datasets:keys.map((k,i)=>({label:names[k],data:rowsView.map(r=>r[k]),backgroundColor:colors[i]}))},{scales:{x:{stacked:true},y:{...units,stacked:true}}});
+ makeChart('compare','bar',{labels:keys.map(k=>names[k]),datasets:['2026 Dic','2027'].map((y,i)=>({label:y,data:keys.map(k=>allRows.find(r=>r.year===y)?.[k]??null),backgroundColor:['#7894ab','#2878b9'][i]}))},{scales:{y:units}});
 }
-drawTable();refresh();
+document.getElementById('budget').value=saved.budget??'';document.getElementById('executed').value=saved.executed??'';document.getElementById('updated').textContent=saved.date?'Última edición: '+saved.date:'Sin ediciones locales';budgetUpdate(false);drawTable();refresh();
 </script>
 </body>
 </html>
