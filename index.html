@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dashboard de gastos | Electrocentro</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
 <style>
 :root{--navy:#12304a;--blue:#2878b9;--green:#239b62;--orange:#d58a24;--bg:#f3f6f9;--ink:#1d2935}
 *{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:var(--ink)}
@@ -33,7 +34,7 @@ footer{text-align:center;color:#718090;font-size:12px;padding:24px}
 <body>
 <header>
   <h1>Dashboard de gastos en servicios</h1>
-  <p>Electrocentro · Distribución, Generación y Transmisión · 2022–2026</p>
+  <p>Electrocentro · Distribución, Generación y Transmisión · 2022–2027</p>
 </header>
 <main>
   <section class="grid">
@@ -73,7 +74,9 @@ const original = [
  {year:"2023",D:39.88727394,G:5.16563287,T:13.77209447},
  {year:"2024",D:42.85837643,G:5.31664413,T:12.81715418},
  {year:"2025",D:43.79173268,G:4.63326914,T:12.64123797},
- {year:"2026",D:43.04403434,G:4.77012027,T:5.55404632}
+ {year:"2026 Oct",D:43.04403434,G:4.77012027,T:5.55404632},
+ {year:"2026 Dic",D:55.29394215,G:6.51941970,T:7.28965902},
+ {year:"2027",D:43.84830312,G:7.76006569,T:21.25053682}
 ];
 let rows = original.map(x=>({...x}));
 let charts = {};
@@ -97,7 +100,14 @@ function removeYear(i){rows.splice(i,1);drawTable();refresh();}
 function restoreData(){rows=original.map(x=>({...x}));drawTable();refresh();}
 function makeChart(id,type,data,options){
  if(charts[id])charts[id].destroy();
- charts[id]=new Chart(document.getElementById(id),{type,data,options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:"bottom"}},...options}});
+ const circular=type==='doughnut';
+ const labels={display:true,color:circular?'#fff':'#263746',font:{weight:'bold',size:11},anchor:circular?'center':'end',align:circular?'center':(ctx=>type==='bar' && ctx.dataset.data[ctx.dataIndex]<0?'bottom':'top'),offset:circular?0:4,formatter:(v,ctx)=>{
+ if(v==null)return '';
+ if(id==='variation')return v.toFixed(1)+'%';
+ if(circular){const sum=ctx.dataset.data.reduce((a,b)=>a+b,0);return v.toFixed(2)+' MM\n'+(sum?100*v/sum:0).toFixed(1)+'%';}
+ return v.toFixed(2);
+ }};
+ charts[id]=new Chart(document.getElementById(id),{type,data,plugins:typeof ChartDataLabels!=='undefined'?[ChartDataLabels]:[],options:{responsive:true,maintainAspectRatio:false,layout:{padding:{top:24,bottom:18,left:12,right:12}},...options,plugins:{legend:{position:'bottom'},datalabels:labels}}});
 }
 function refresh(){
  const labels=rows.map(r=>r.year), totals=rows.map(total), last=rows[rows.length-1]||{D:0,G:0,T:0};
